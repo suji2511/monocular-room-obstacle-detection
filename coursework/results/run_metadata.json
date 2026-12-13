@@ -1,0 +1,204 @@
+{
+  "seed": 1818,
+  "dev": 15,
+  "test": 30,
+  "hardware": {
+    "backend": "cuda",
+    "device_name": "Tesla T4",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "logical_cpus": 2
+  },
+  "python": "3.13.16",
+  "model_source_revision": "a561b849ebae10a6f5ef49e26c83cbbcd36c71bf",
+  "input_fast_px": 322,
+  "input_default_px": 518,
+  "resource_seconds": 8.26,
+  "inference_seconds": 40.48,
+  "total_seconds": 70.07,
+  "t4_verified": true,
+  "bootstraps": 2000,
+  "wilcoxon_tests": 20,
+  "affine_inverse_depth": {
+    "Small": {
+      "scale": 1.4478054054104612,
+      "shift": -0.022275079327382263,
+      "max_metres": 20.0,
+      "valid_pixels_per_view": [
+        158260,
+        190405,
+        198643,
+        230475,
+        211167,
+        195682,
+        211555,
+        200840,
+        211216,
+        146826,
+        238223,
+        224954,
+        173164,
+        160341,
+        151872
+      ]
+    },
+    "Base": {
+      "scale": 1.3906748845029018,
+      "shift": -0.008453556776244486,
+      "max_metres": 20.0,
+      "valid_pixels_per_view": [
+        158260,
+        190405,
+        198643,
+        230475,
+        211167,
+        195682,
+        211555,
+        200840,
+        211216,
+        146826,
+        238223,
+        224954,
+        173164,
+        160341,
+        151872
+      ]
+    },
+    "Base518": {
+      "scale": 1.221039170038989,
+      "shift": -0.006549518206943827,
+      "max_metres": 20.0,
+      "valid_pixels_per_view": [
+        158260,
+        190405,
+        198643,
+        230475,
+        211167,
+        195682,
+        211555,
+        200840,
+        211216,
+        146826,
+        238223,
+        224954,
+        173164,
+        160341,
+        151872
+      ]
+    },
+    "MiDaS": {
+      "scale": 0.0005885784719828348,
+      "shift": 0.2669118455543331,
+      "max_metres": 20.0,
+      "valid_pixels_per_view": [
+        158260,
+        190405,
+        198643,
+        230475,
+        211167,
+        195682,
+        211555,
+        200840,
+        211216,
+        146826,
+        238223,
+        224954,
+        173164,
+        160341,
+        151872
+      ]
+    }
+  },
+  "steer_audit": {
+    "nb_lr_identical_all_8_states": true,
+    "max_filter_f1_diff": {
+      "Small": 0.00642,
+      "Base": 0.000471
+    },
+    "retune_summary": {
+      "Small_cal_floor_tuned": {
+        "fixed_tau": 2.0,
+        "tuned_tau": 2.2,
+        "changed": true
+      },
+      "Small_cal_hfloor_votes_tuned": {
+        "fixed_tau": 2.0,
+        "tuned_tau": 2.2,
+        "changed": true
+      },
+      "Small_cal_hfloor_lowest_tuned": {
+        "fixed_tau": 2.0,
+        "tuned_tau": 2.0,
+        "changed": false
+      },
+      "Base_cal_floor_tuned": {
+        "fixed_tau": 2.2,
+        "tuned_tau": 2.2,
+        "changed": false
+      },
+      "Base_cal_hfloor_votes_tuned": {
+        "fixed_tau": 2.2,
+        "tuned_tau": 2.2,
+        "changed": false
+      },
+      "Base_cal_hfloor_lowest_tuned": {
+        "fixed_tau": 2.2,
+        "tuned_tau": 2.2,
+        "changed": false
+      }
+    },
+    "n_blocked_grid_points": 2197,
+    "symbolic_stop_note": "Guaranteed by construction; verified on grid",
+    "symbolic_safety_invariant_pct": 100.0,
+    "learned_tree_dev_n": 15,
+    "learned_tree_safety_invariant_pct": 49.11,
+    "learned_tree_test_action_agree_pct": 70.0,
+    "learned_tree_aug_dev_n": 105,
+    "learned_tree_aug_safety_invariant_pct": 42.6,
+    "learned_tree_aug_test_action_agree_pct": 63.3,
+    "dev_labelled_floor_priors": {
+      "Small": {
+        "n_floor_rooms": 11,
+        "median_m": 1.1818,
+        "lo_m": 0.9818,
+        "hi_m": 1.3818,
+        "per_room_m": [
+          1.182,
+          1.163,
+          0.717,
+          1.484,
+          1.241,
+          1.166,
+          1.331,
+          1.348,
+          1.263,
+          1.134,
+          1.063
+        ]
+      },
+      "Base": {
+        "n_floor_rooms": 12,
+        "median_m": 1.2961,
+        "lo_m": 1.0584,
+        "hi_m": 1.4961,
+        "per_room_m": [
+          1.781,
+          1.047,
+          0.989,
+          1.459,
+          1.3,
+          1.252,
+          1.193,
+          1.375,
+          1.341,
+          1.306,
+          1.292,
+          1.161
+        ]
+      }
+    },
+    "dev_unconstrained_ransac_medians_m": {
+      "Small": 0.7688,
+      "Base": 0.7124
+    }
+  }
+}

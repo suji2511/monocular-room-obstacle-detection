@@ -1,0 +1,10 @@
+\begin{tabular}{llrrrrrr}
+\toprule
+model & device & n & med\_ms & p95\_ms & x\_small & blind\_m & pct\_2m \\
+\midrule
+Base (322) & Tesla T4 & 30 & 97.1 & 131.4 & 2.23 & 0.04855 & 2.43 \\
+Base (518) & Tesla T4 & 30 & 303.3 & 329 & 6.95 & 0.1516 & 7.58 \\
+MiDaS (256) & CPU / ONNX & 30 & 209.3 & 270 & 4.8 & 0.1046 & 5.23 \\
+Small (322) & Tesla T4 & 30 & 43.6 & 84.1 & 1 & 0.02181 & 1.09 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,158 @@
+\documentclass[a4paper]{COMPXXXX}
+\usepackage{times,graphicx,amsmath,booktabs,capt-of}
+\usepackage[hidelinks]{hyperref}
+\setlength{\tabcolsep}{3.3pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 1pt}
+\newcommand{\notebook}{\href{https://colab.research.google.com/drive/1-MVSonbrxtR867RDECNICfL67umTK9GO}{\underline{Executed Google Colab notebook}}}
+\newcommand{\nyudata}{\href{https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html}{\underline{NYU Depth V2 labelled dataset}}}
+\renewcommand{\baselinestretch}{0.94}
+\begin{document}
+\title{Vision-Based Obstacle Detection for Indoor Robots\\using Monocular Depth Estimation}
+\author{Sujan Devare\institute{School of Computing and Mathematical Sciences, University of Greenwich, UK. Email: \href{mailto:sd2521m2@gre.ac.uk}{\texttt{sd2521m2@gre.ac.uk}}.}}
+\maketitle
+\bibliographystyle{COMPXXXX}
+\begin{abstract}
+A table and the floor beneath it can both look flat in a photograph. Can a robot tell which one blocks its path using a single colour image? We used measured distances from 15 rooms to calibrate two depth models, then tested them in 30 other rooms. Calibration more than halved their average relative distance error at 322 pixels. Adding predicted distance to a detector using image cues raised its F1 score from 0.384 to 0.715, improving the balance between finding obstacles and avoiding false alarms. Removing the estimated floor also erased genuine obstacles. Choosing the lowest plausible floor reduced that loss, but keeping the original obstacle mask still worked better.
+\end{abstract}
+
+\section{Introduction}
+A robot approaching a classroom table needs to distinguish a nearby horizontal surface from traversable floor. Both can occupy the lower part of a photograph. Recovering their distances helps, but deciding which surface to ignore requires a further assumption about the scene. This study takes inspiration from camera-based navigation and asks what can be demonstrated from one RGB image when depth measurements are available only during development and evaluation.
+
+\textbf{RQ1.} How much does calibrating a pretrained monocular model on other indoor rooms improve metric depth, and does that improvement carry through to obstacle detection?\par
+\textbf{RQ2.} Given the same test rooms, how do explicit RGB rules, learned classifiers and a depth-plus-geometry detector differ in the obstacles they recover and the steering decisions they produce?
+
+\section{Relationship to previous work}
+An indoor robot with an RGB camera can avoid the cost of adding LiDAR if it can infer which surfaces are close enough to obstruct its path. Foundation depth models make this practical to test because they transfer distance cues learned across many scenes to a new room from a single image~\cite{yang2024}.
+
+Early monocular depth networks combined a coarse estimate of the full scene with local refinement~\cite{eigen}. Dense prediction transformers later combined features from several encoder stages to recover spatial detail~\cite{dpt}. In a single image, projected size depends on both physical size and distance.
+
+MiDaS learned depth relationships across heterogeneous datasets using objectives that tolerate differences in scale and shift~\cite{ranftl}. Relative depth can put a table in front of a wall, but a two-metre obstacle rule needs a conversion to metres. ZoeDepth addresses metric scale with a learned prediction stage~\cite{zoe}. Here the network weights are frozen during calibration.
+
+Depth Anything learned from unlabelled images~\cite{daone}. Version 2 used synthetic depth to train a teacher and supervise students on real images~\cite{yang2024}. This study calibrates the released Hypersim indoor checkpoints~\cite{hyper} on real measurements and evaluates their obstacle masks.
+
+UniDepth estimates camera geometry as part of recovering metric 3-D structure~\cite{unidepth}. Depth Pro evaluates boundary sharpness as well as metric depth~\cite{depthpro}. These address different ways to miss a table edge: an error in its distance or an imprecise boundary. The present experiment tests how either error can affect a downstream mask. Following the distinction between learned perception and symbolic reasoning discussed by Garcez and Lamb~\cite{garcez}, the controller makes its steering condition explicit.
+
+\section{Data and experimental design}
+NYU Depth V2 supplies aligned RGB images, depth measurements and semantic labels~\cite{nyu}. With seed 1818, the notebook permutes sorted scene identifiers, selects 45 distinct scenes, and draws one image from each. The first 15 scenes are used for fitting and threshold selection. The other 30 are held out. Room types can occur in both sets, but no scene identifier is shared. Selection is independent of the number of visible obstacles. Four test scenes have no labelled positive pixel in the evaluation window.
+
+One view per room prevents adjacent video frames from crossing the split. It cannot measure failures along a moving robot's path or rule out overlap with large-scale pretraining.
+
+\noindent\textbf{Implementation:} \notebook.\\
+\textbf{Data:} \nyudata.
+\section{Methods}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.73\textwidth]{figures/fig1_benchmark_tradeoff.pdf}
+\caption{Left: per-scene F1 and recall with 95\% bootstrap intervals. Native denotes direct metric depth. Cal + floor includes median filtering, floor rejection and component filtering. Right: calibrated Small depth error (left axis) and near-obstacle recall before floor rejection (right axis) on clean, darkened and blurred images.}
+\label{fig:trade}
+\end{figure*}
+\subsection{Depth estimation and development-only calibration}
+Depth Anything V2 Small and Base used the published indoor metric checkpoints and the same 322-pixel input short edge; Base was also tested at 518 pixels. Predictions were returned at the original $640\times480$ resolution. MiDaS v2.1 Small used its released ONNX model and $256\times256$ input. All three networks were frozen. In this report, \emph{native} refers to depth in metres directly from the Hypersim checkpoint. Even for native depth, the obstacle threshold was selected on development scenes.
+
+Let $d$ be measured depth and $r$ be predicted inverse depth. For the two metric models, $r=1/\max(0.1,\hat d)$; MiDaS supplies its own relative inverse-depth output. A separate weighted least-squares fit estimates $a,b$ for each model:
+\[
+  \min_{a,b}\ \frac{1}{15}\sum_{s=1}^{15}
+  \frac{1}{|V_s|}\sum_{i\in V_s}(a r_i+b-1/d_i)^2 .
+\]
+Here $V_s$ is the set of valid depth pixels in scene $s$. Equal total weight per scene prevents an image with few missing measurements from dominating the fit. The calibrated prediction is $1/\max(1/20,ar+b)$ metres. The fitted slopes were 1.448 for Small and 1.391 for Base at 322 pixels.
+
+\subsection{Reference measurements and obstacle thresholds}
+Depth accuracy uses measured \texttt{rawDepths} in $[0.1,10]$\,m. The crop covers rows 45--470 and columns 41--600 inclusive, indexed from zero. Obstacle scoring further restricts the image to rows 96--335 and columns 128--511 with a known semantic label. A positive is a \emph{nonfloor} pixel with measured depth below 2\,m. Measured floor is a negative, however close it is. Missing measurements contribute to neither class.
+
+The prediction cutoff was chosen from 1.6 to 2.8\,m in 0.2\,m steps by maximising pooled development F1. Small and Base selected 2.8 and 2.6\,m for native depth, and 2.0 and 2.2\,m after calibration. MiDaS selected 2.8\,m. Native and calibrated masks use their own tuned cutoffs. The floor comparisons hold the calibrated cutoff fixed.
+
+\subsection{Geometric extension and steering rule}
+A $3\times3$ median filter smooths calibrated depth. With focal lengths $(518.86,519.47)$ and principal point $(325.58,253.74)$, a pixel $(u,v)$ at depth $z$ projects to $((u-c_x)z/f_x,(v-c_y)z/f_y,z)$ in camera coordinates. The implementation uses one-based image coordinates for these intrinsics. It samples the lower half of the predicted cloud at ten-pixel intervals and draws 96 point triples for RANSAC~\cite{ransac}. A candidate must lie below the camera and have a unit normal satisfying $|n_y|>0.80$. The winning plane needs at least 30 inliers and 15\% support. Pixels within 0.15\,m of that plane are removed. If fitting fails, the mask receives no plane rejection. Eight-connected components smaller than 32 pixels are discarded. Two variants restrict plane height using labelled development floors, then select by inlier count or choose the lowest supported plane.
+
+On development rooms, tightening $|n_y|$ from 0.80 to 0.90 raised Base lowest-plane F1 from 0.747 to 0.760. The test retained the original 0.80 and 0.15\,m tolerance. Development steering agreement was 73.3\% at occupancy thresholds of 1, 3 and 5\%.
+
+Three equal-width corridors divide the forward window. A corridor is blocked at 3\% mask occupancy. An open centre gives CLEAR. Otherwise the rule steers towards the less occupied open side, breaking ties to the left, or gives STOP if both sides are blocked. For decision scoring, the reference and predicted mask use identical measured and labelled support. The notebook also saves the operational decision from the full window.
+
+\subsection{Symbolic and learned baselines}
+The symbolic rule flags a pixel when its colour differs from a bottom-centre reference patch \emph{and} it is either low in the image or locally textured. The three Boolean cues are lower-half position, normalised RGB colour distance of at least 0.18, and local luminance standard deviation of at least 0.07 in a $9\times9$ window. Bernoulli naive Bayes~\cite{bayes} and logistic regression learn from the same cues using up to 3,500 uniformly sampled labelled pixels per development scene. The former uses equal class priors and add-one smoothing, the latter balanced class weights. A second logistic model adds reciprocal native Small depth as a fourth feature. Depth-three decision trees used the same RGB and RGB-plus-depth features. A separate depth-three steering tree learned reference actions from three predicted corridor occupancies on labelled support in 15 development rooms. Constant predictions, seeded random pixels and dilated Canny edges~\cite{canny} complete the controls.
+
+\subsection{Evaluation and statistical unit}
+MAE and RMSE are in metres. AbsRel averages $|\hat d-d|/d$, and $\delta_1$ counts the fraction with $\max(\hat d/d,d/\hat d)<1.25$. Mask F1 and recall are averaged per scene. Empty prediction and empty reference score F1 of one. Recall is undefined in the four scenes without positives. Pooled precision and false-positive rate (FPR) provide a complementary view of class imbalance~\cite{saito}. Percentile confidence intervals use 2,000 bootstrap resamples of whole test scenes~\cite{efron}. Paired two-sided Wilcoxon signed-rank tests exclude zero differences and apply Holm adjustment across 20 comparisons~\cite{holm}.
+Pooling gives a large cabinet more weight than a chair leg because it covers more pixels. Scene averaging gives each room equal weight. The intervals reflect variation among test rooms conditional on a single development split.
+
+\section{Results}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.79\textwidth]{figures/fig2_qualitative_ransac.pdf}
+\caption{Two held-out views chosen by manifest order and room type before scoring. The third column shows native Small depth in metres. Orange marks obstacles retained after ordinary RANSAC (fourth column) and after selecting the lowest plane within the development height range (fifth). Grey reference pixels are unscored. Images and reference labels come from NYU Depth V2~\cite{nyu}.}
+\label{fig:rooms}
+\end{figure*}
+\subsection{Calibration improves metric depth}
+Table~\ref{tab:depth} shows that Base's AbsRel fell from 0.336 to 0.143 after calibration (95\% interval for calibrated Base, 0.117--0.177). Its $\delta_1$ rose from 0.445 to 0.828. The corresponding Small AbsRel fell from 0.410 to 0.168. The paired reductions in AbsRel survived multiplicity correction for Base ($p_{\rm Holm}=0.000425$) and Small ($p_{\rm Holm}=0.000235$). At 322 pixels, the paired difference in calibrated AbsRel between Base and Small was inconclusive ($p_{\rm Holm}=0.356$). At 518 pixels, calibrated Base attained 0.128. Fitting MiDaS separately to each test image’s measured depth reduced AbsRel from 0.290 to 0.127. This diagnostic shows how much error a scene-specific scale and shift can absorb.
+
+\par\smallskip{\noindent\begin{minipage}{\columnwidth}\centering\captionof{table}{Clean depth results, averaged across 30 held-out rooms. Small and Base use a 322-pixel short edge unless marked 518. Lower errors and higher $\delta_1$ indicate better predictions.}
+\label{tab:depth}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Model & MAE (m)& RMSE (m)& AbsRel& $\delta_1$\\\midrule
+Small, native & .934 & 1.015 & .410 & .363\\
+Small, calibrated & .413 & .532 & .168 & .751\\
+Base, native & .781 & .857 & .336 & .445\\
+Base, calibrated & .371 & .478 & .143 & .828\\
+Base 518, native & .467 & .559 & .203 & .680\\
+Base 518, calibrated & .326 & .431 & .128 & .866\\
+MiDaS, calibrated & .805 & .997 & .290 & .417\\
+MiDaS, oracle & .362 & .580 & .127 & .856\\\bottomrule
+\end{tabular}\end{minipage}\par}\smallskip
+\subsection{Which nearby surfaces did the masks recover?}
+Native Base attained the highest observed mean scene F1, 0.736 [0.611, 0.849], followed by calibrated Base at 518 pixels (0.725) and RGB-plus-depth logistic regression at 0.715 [0.606, 0.818]. Increasing calibrated Base from 322 to 518 pixels raised F1 from 0.660 to 0.725 ($p_{\rm Holm}=0.0375$). Native Small reached 0.697. A paired size comparison gave $p_{\rm Holm}=0.193$ for native F1, so the observed ordering alone gives weak grounds for choosing the larger model. Calibrated MiDaS recovered almost every positive pixel but flagged 77.1\% of pooled negatives. This explains why its high recall produced only 0.389 mean F1 (Figure~\ref{fig:trade}).
+
+\textbf{Floor rejection.} For calibrated Base, filtering alone retained F1 of 0.660. Adding floor rejection reduced mean F1 to 0.476 and recall from 0.896 to 0.561. Pooled FPR also fell, from 18.0\% to 13.1\%. The plane rule removed false alarms, but the loss of true obstacles outweighed that benefit on F1. The decrease in Base F1 from calibrated depth to ordinary floor rejection gave $p_{\rm Holm}=0.0101$. Restricting floor height and choosing by inlier count recovered F1 to 0.558. Choosing the lowest supported plane recovered F1 to 0.601 ($p_{\rm Holm}=0.0375$ versus ordinary floor rejection). For Small the corresponding test gave 0.0793. The height restriction alone gave adjusted $p=0.336$ for Base and 0.530 for Small. Median unconstrained plane offsets on development rooms were 0.71--0.77\,m, below the labelled floor estimates of 1.18--1.30\,m. This is consistent with selection of raised surfaces such as tables.
+
+\textbf{Symbolic versus learned decisions.} Table~\ref{tab:steering} shows that the symbolic RGB rule achieved F1 of 0.202. Naive Bayes and logistic regression both reached 0.384 with the same three cues. Across all eight cue combinations, both predicted an obstacle exactly when the pixel was in the lower half of the image. Adding predicted depth raised logistic F1 to 0.715, and matched-support steering agreement rose from 10/30 to 23/30 rooms. The always-clear baseline agreed on 15/30 despite zero obstacle recall. Agreement alone thus rewards frequent CLEAR decisions even when a detector never identifies a nearby object.
+
+\par\smallskip{\noindent\begin{minipage}{\columnwidth}\centering\captionof{table}{Same steering rule, different masks. F1 is averaged by room. FPR pools negative pixels. The last column counts matching reference actions on the 30 test scenes.}\label{tab:steering}
+\small\begin{tabular}{@{}lrrr@{}}\toprule Mask & F1 & FPR (\%) & Actions\\\midrule
+Always clear & .133 & 0.0 & 15/30\\
+Symbolic RGB & .202 & 26.8 & 9/30\\
+RGB logistic & .384 & 33.7 & 10/30\\
+RGB + depth logistic & .715 & 7.2 & 23/30\\
+Base, native & .736 & 7.7 & 24/30\\
+Base, cal. + floor & .476 & 13.1 & 20/30\\\bottomrule
+\end{tabular}\end{minipage}\par}\smallskip
+
+\section{Critical review}
+\subsection{Two errors with different causes}
+In the bathroom view (Figure~\ref{fig:rooms}), the masks show which stage lost true positives. Before rejection, filtered Small recovered all 50,377 labelled near pixels. Ordinary floor rejection retained 28,964. The lowest-plane variant retained all 50,377. Both masks still produced the correct STEER LEFT. Colour and texture change with floor materials and lighting, so the same RGB predicate can fire on furniture in one room and floor in another. The corridor rule issued STOP on all 2,197 grid states with three blocked corridors. The steering tree agreed with reference actions on 21/30 rooms but stopped on only 49.1\% of those grid states. Training on seven thresholds from the same 15 rooms reduced agreement to 19/30 and STOP frequency to 42.6\%. The grid checks the controller given its inputs; errors in the mask can still produce an unsafe CLEAR.
+
+The classroom has a different failure. The reference marks part of the foreground table as a near obstacle, yet the final overlay is empty. Filtered Small already missed all 32,282 positive pixels before the plane stage. Removing floor cannot explain that miss. Conversely, being horizontal is insufficient evidence that a surface is floor. A tabletop can satisfy the orientation criterion under the assumed camera pose.
+
+\subsection{Robustness and inference cost}
+At 60\% brightness, Small's calibrated MAE remained 0.413\,m to three decimal places while recall before floor rejection moved from 0.684 to 0.728. A $7\times7$ Gaussian blur raised MAE to 0.433\,m and recall reached 0.698, slightly above the clean value. Depth error averages the image crop, while recall depends on positives inside a smaller window and on the fixed depth cutoff.
+
+\par\smallskip{\noindent\begin{minipage}{\columnwidth}\centering\captionof{table}{Colab inference latency in milliseconds across 30 clean test images per model. Depth Anything ran on a Tesla T4 and MiDaS on the host CPU. Parentheses give input size in pixels.}\label{tab:latency}
+\small\begin{tabular}{@{}lrr@{}}\toprule Model & Median & 95th percentile\\\midrule
+Depth Anything V2 Small (322) & 43.6 & 84.1\\
+Depth Anything V2 Base (322) & 97.1 & 131.4\\
+Depth Anything V2 Base (518) & 303.3 & 329.0\\
+MiDaS Small (256) & 209.3 & 270.0\\\bottomrule
+\end{tabular}\end{minipage}\par}\smallskip
+Table~\ref{tab:latency} gives single-image timings. The timed run took 70.1\,s before packaging, including 40.5\,s for inference. At 0.5\,m/s, Small’s median latency corresponds to 2.18\,cm of travel (1.09\% of 2\,m). At the same speed, Base at 518 pixels corresponds to 15.2\,cm during inference alone. Its F1 gain over 322 pixels therefore costs time before a robot can respond.
+
+\subsection{Comparison with published results and future work}
+At 518 pixels, the frozen Hypersim Base checkpoint achieved $\delta_1=0.680$ on 30 NYU test rooms, rising to 0.866 after calibration on 15 separate rooms. Yang et al. fine-tuned Base on NYU training images and reported 0.977 (Table~4a)~\cite{yang2024}. Depth Pro used NYU only for testing and reported 0.961 in its 1,536-pixel Stage~1 comparison (Tables~8 and~13)~\cite{depthpro}. The native 0.680 is therefore the closer zero-shot comparison. Different inputs, test images and evaluation masks limit how much of the gap can be attributed to the model.
+
+A follow-up should score all three methods on identical images and crops, first on valid raw depth and then on filled depth to measure the effect of the reference. For floor rejection, record camera height and tilt, label the selected planes as floor or furniture, and count missed obstacles with the depth cutoff fixed. Testing approaches to low tables and steps would show whether the recovered pixels change the robot’s stopping distance.
+
+\section{Conclusion}
+Calibration more than halved mean absolute relative depth error at 322 pixels, yet obstacle detection also depended on resolution and which surfaces the floor rule removed. For calibrated Base, 518 pixels gave higher F1 at over three times the median inference time. Choosing the lowest plausible plane recovered about two thirds of the F1 lost to ordinary floor rejection at 322 pixels. On these rooms, retaining the full near-obstacle mask still gave higher F1. Naive Bayes and logistic regression both treated image position as decisive, while predicted depth helped distinguish obstacles from other lower-half pixels. The explicit steering rule then issued STOP whenever the mask marked all three corridors blocked.
+\section*{Declaration of AI Use}
+I have used AI tools while undertaking this assignment in the following ways:
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}
+\item To develop research questions on the topic -- YES
+\item To create an outline of the topic -- YES
+\item To explain concepts -- YES
+\item To support my use of language -- YES
+\item To summarise academic articles/resources: Yang et al.~\cite{yang2024}, Ranftl et al.~\cite{ranftl}, Silberman et al.~\cite{nyu}, Bhat et al.~\cite{zoe}, and related 2023--2025 literature on monocular depth and neuro-symbolic AI cited in this report.
+\item In other ways, as described below: Codex wrote the code for the figures and the RANSAC floor-plane fitting because I had little experience with either. We brainstormed how to extend the chosen method. Codex also helped with debugging and the statistical tests.
+\end{itemize}
+\noindent\textbf{Reflection.} I used Codex throughout the project. It explained how NYU Depth V2 pairs colour images with depth measurements and labels floor and furniture. It summarised papers and explained how they applied monocular depth estimation. I chose the topic, research questions and floor-rejection extension. Codex helped me check the results, explain missed obstacles, and draft and organise the report within the page limit.
+
+\clearpage
+\renewcommand{\baselinestretch}{1}\normalsize
+\bibliography{references}
+\end{document}
